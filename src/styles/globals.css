@@ -101,7 +101,8 @@ input:focus, select:focus, textarea:focus {
   background: var(--white);
   border: 0.5px solid var(--border);
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 table { width: 100%; border-collapse: collapse; }
 th {
@@ -265,7 +266,87 @@ tr.low-stock td:first-child { border-left: 3px solid var(--red); }
   color: var(--dark-gray);
 }
 
-@media (max-width: 768px) {
+/* ─── Nav tabs (scrollable) ──────────────────────────── */
+.nav-tabs {
+  background: #fff;
+  border-bottom: 0.5px solid rgba(0,0,0,0.1);
+  display: flex;
+  padding: 0 20px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.nav-tabs::-webkit-scrollbar { display: none; }
+
+/* ─── Topbar CSS classes ─────────────────────────────── */
+.topbar {
+  background: #1F3864;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  padding: 0 28px;
+  gap: 18px;
+  flex-shrink: 0;
+}
+.topbar-logo { height: 88px; width: auto; object-fit: contain; flex-shrink: 0; }
+.topbar-divider { width: 1px; height: 56px; background: rgba(255,255,255,0.25); flex-shrink: 0; }
+.topbar-brand { flex-shrink: 0; }
+.topbar-brand-name { font-size: 19px; font-weight: 500; color: #fff; }
+.topbar-brand-sub { font-size: 13px; color: rgba(255,255,255,0.55); margin-top: 3px; }
+.topbar-center { flex: 1; display: flex; justify-content: center; align-items: center; }
+.topbar-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.topbar-username { font-size: 13px; color: #fff; }
+
+/* External resources — shown in topbar center on desktop */
+.ext-res-topbar { display: flex; }
+/* Separate row shown on mobile/tablet below the topbar */
+.ext-res-bar {
+  display: none;
+  background: #1a1a1a;
+  padding: 8px 16px;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.ext-res-bar-label { font-size: 11px; font-weight: 700; color: #FFD700; white-space: nowrap; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* ─── Tablet (768–1023px) ────────────────────────────── */
+@media (max-width: 1023px) {
+  .topbar { height: 72px; padding: 0 16px; gap: 12px; }
+  .topbar-logo { height: 54px; }
+  .topbar-divider { height: 38px; }
+  .topbar-brand-name { font-size: 15px; }
+  .topbar-brand-sub { font-size: 11px; }
+  .topbar-center { display: none; }           /* hide hazard widget in topbar */
+  .ext-res-bar { display: flex; }             /* show it in its own bar below */
+  .nav-tabs { padding: 0 12px; }
+  .page { padding: 16px; }
+}
+
+/* ─── Mobile (< 768px) ───────────────────────────────── */
+@media (max-width: 767px) {
+  .topbar { height: 60px; padding: 0 12px; gap: 10px; }
+  .topbar-logo { height: 42px; }
+  .topbar-divider { display: none; }
+  .topbar-brand-sub { display: none; }
+  .topbar-brand-name { font-size: 14px; }
+  .topbar-username { display: none; }         /* hide name, keep avatar */
   .metric-row { grid-template-columns: repeat(2, 1fr); }
   .form-grid-2 { grid-template-columns: 1fr; }
+  .page { padding: 12px; }
+  .toolbar { gap: 8px; }
+  .toolbar-search { width: 100%; }
+  .toolbar select { min-width: 120px; }
+  .auth-card { padding: 28px 20px; }
+  .modal { padding: 18px; }
+  table { min-width: 600px; }   /* forces horizontal scroll on narrow screens */
+}
+
+/* ─── Small mobile (< 480px) ─────────────────────────── */
+@media (max-width: 479px) {
+  .metric-row { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .metric-card { padding: 12px; }
+  .metric-value { font-size: 18px; }
+  .page-title { font-size: 16px; }
 }

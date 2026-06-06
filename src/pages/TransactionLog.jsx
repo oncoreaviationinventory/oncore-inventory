@@ -5,11 +5,18 @@ import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
 import Badge from '../components/Badge'
 import { LOCATIONS, MAINTENANCE_VENDORS, TXN_TYPES } from '../lib/constants'
+import { printTransactionReport } from '../lib/printTransactions'
 
 const AIRFRAMES = ['N592CA','N568CA','N268DS','N723MG','N64BE','N223NH','N8334Y','N/A']
 
 const today = () => new Date().toISOString().slice(0, 10)
-const EMPTY = { txn_type: 'Maintenance Use', part_number: '', part_name: '', qty: 1, from_location: 'KBUF', to_location: '', airframe: 'N/A', work_order: '', maintenance_vendor: 'N/A', notes: '', txn_date: today() }
+const firstOfMonth = () => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10) }
+
+const EMPTY = {
+  txn_type: 'Maintenance Use', part_number: '', part_name: '', qty: 1,
+  from_location: 'KBUF', to_location: '', airframe: 'N/A',
+  work_order: '', maintenance_vendor: 'N/A', notes: '', txn_date: today(),
+}
 
 export default function TransactionLog() {
   const { session, profile } = useAuth()
@@ -22,10 +29,19 @@ export default function TransactionLog() {
   const [form, setForm] = useState(EMPTY)
   const [saving, setSaving] = useState(false)
 
-  // Auto-open modal if navigated here with ?open=true
+  // Print date range modal
+  const [showPrintModal, setShowPrintModal] = useState(false)
+  const [printStart, setPrintStart] = useState(firstOfMonth())
+  const [printEnd, setPrintEnd] = useState(today())
+  const [printing, setPrinting] = useState(false)
+
+  // Auto-open modal from URL params (cart click on inventory page)
   useEffect(() => {
-    if (new URLSearchParams(location.search).get('open') === 'true') {
-      setForm(EMPTY)
+    const params = new URLSearchParams(location.search)
+    if (params.get('open') === 'true') {
+      const pn = params.get('part_number') || ''
+      const name = params.get('part_name') || ''
+      setForm({ ...EMPTY, part_number: pn, part_name: name })
       setShowModal(true)
     }
   }, [location.search])
@@ -53,14 +69,12 @@ export default function TransactionLog() {
 
   function setF(k) { return e => setForm(f => ({ ...f, [k]: e.target.value })) }
 
-  // Part number change — auto-fill part name if exact match found
   function onPartNumberChange(e) {
     const val = e.target.value
     const match = inventory.find(i => i.part_number.toLowerCase() === val.toLowerCase())
     setForm(f => ({ ...f, part_number: val, part_name: match ? match.part_name : f.part_name }))
   }
 
-  // Part name change — auto-fill part number if exact match found
   function onPartNameChange(e) {
     const val = e.target.value
     const match = inventory.find(i => i.part_name.toLowerCase() === val.toLowerCase())
@@ -93,12 +107,35 @@ export default function TransactionLog() {
     load()
   }
 
+  async function handlePrint() {
+    setPrinting(true)
+    const { data } = await supabase
+      .from('transactions')
+      .select('*')
+      .gte('txn_date', printStart)
+      .lte('txn_date', printEnd)
+      .order('txn_date', { ascending: true })
+    setPrinting(false)
+    setShowPrintModal(false)
+    printTransactionReport(data || [], printStart, printEnd, window.location.origin + '/logo.png')
+  }
+
   return (
     <div className="page">
-      <div className="page-header">
-        <h1 className="page-title">Parts Transaction Log</h1>
-        <p className="page-subtitle">Permanent audit trail — no edits or deletions</p>
+      <div className="page-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <div>
+          <h1 className="page-title">Parts Transaction Log</h1>
+          <p className="page-subtitle">Permanent audit trail — no edits or deletions</p>
+        </div>
+        <button
+          onClick={() => setShowPrintModal(true)}
+          title="Print transaction log"
+          style={{ background: 'none', border: '0.5px solid #CBD5E1', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontSize: 18, color: '#64748B', display: 'flex', alignItems: 'center', gap: 6 }}
+        >
+          🖨️ <span style={{ fontSize: 13 }}>Print</span>
+        </button>
       </div>
+
       <div className="toolbar">
         <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
           <option value="">All Types</option>
@@ -109,16 +146,21 @@ export default function TransactionLog() {
           {LOCATIONS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
         </select>
         <div style={{ flex: 1 }} />
-        <button className="btn-primary" onClick={() => { setForm(EMPTY); setShowModal(true) }}>Use Inventory</button>
       </div>
 
       <div className="table-wrap">
         <table>
           <thead>
-            <tr><th>Txn ID</th><th>Date</th><th>Type</th><th>Part</th><th>Qty</th><th>From</th><th>To / Destination</th><th>Airframe</th><th>Logged By</th><th>Vendor</th></tr>
+            <tr>
+              <th>Txn ID</th><th>Date</th><th>Type</th><th>Part</th>
+              <th>Qty</th><th>From</th><th>To</th><th>Airframe</th>
+              <th>Logged By</th><th>Vendor</th>
+            </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 && <tr><td colSpan={10} style={{ textAlign: 'center', padding: 24, color: '#64748B' }}>No transactions yet.</td></tr>}
+            {filtered.length === 0 && (
+              <tr><td colSpan={10} style={{ textAlign: 'center', padding: 24, color: '#64748B' }}>No transactions yet.</td></tr>
+            )}
             {filtered.map(r => (
               <tr key={r.id}>
                 <td style={{ fontSize: 11, color: '#64748B' }}>{r.txn_id}</td>
@@ -137,9 +179,9 @@ export default function TransactionLog() {
         </table>
       </div>
 
+      {/* Check Out / Use Inventory modal */}
       {showModal && (
-        <Modal title="Use Inventory" onClose={() => setShowModal(false)}>
-          {/* Datalists for autocomplete */}
+        <Modal title="Check Out" onClose={() => setShowModal(false)}>
           <datalist id="part-numbers">
             {inventory.map(i => <option key={i.part_number} value={i.part_number} />)}
           </datalist>
@@ -148,7 +190,8 @@ export default function TransactionLog() {
           </datalist>
 
           <form onSubmit={handleSave} className="form-grid">
-            <div className="form-group"><label className="form-label">Transaction Type</label>
+            <div className="form-group">
+              <label className="form-label">Transaction Type</label>
               <select value={form.txn_type} onChange={setF('txn_type')}>
                 {TXN_TYPES.map(t => <option key={t}>{t}</option>)}
               </select>
@@ -156,65 +199,96 @@ export default function TransactionLog() {
             <div className="form-grid-2">
               <div className="form-group">
                 <label className="form-label">Part Number</label>
-                <input
-                  value={form.part_number}
-                  onChange={onPartNumberChange}
-                  list="part-numbers"
-                  required
-                  placeholder="Type or search…"
-                />
+                <input value={form.part_number} onChange={onPartNumberChange} list="part-numbers" required placeholder="Type or search…" />
               </div>
               <div className="form-group">
                 <label className="form-label">Part Name</label>
-                <input
-                  value={form.part_name}
-                  onChange={onPartNameChange}
-                  list="part-names"
-                  required
-                  placeholder="Type or search…"
-                />
+                <input value={form.part_name} onChange={onPartNameChange} list="part-names" required placeholder="Type or search…" />
               </div>
             </div>
             <div className="form-grid-2">
-              <div className="form-group"><label className="form-label">Qty</label><input type="number" value={form.qty} onChange={setF('qty')} required /></div>
-              <div className="form-group"><label className="form-label">Date</label><input type="date" value={form.txn_date} onChange={setF('txn_date')} required /></div>
+              <div className="form-group">
+                <label className="form-label">Qty</label>
+                <input type="number" value={form.qty} onChange={setF('qty')} required />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Date</label>
+                <input type="date" value={form.txn_date} onChange={setF('txn_date')} required />
+              </div>
             </div>
-            <div className="form-group"><label className="form-label">From Location</label>
+            <div className="form-group">
+              <label className="form-label">From Location</label>
               <select value={form.from_location} onChange={setF('from_location')}>
                 {LOCATIONS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
               </select>
             </div>
             {form.txn_type === 'Inventory Transfer' && (
-              <div className="form-group"><label className="form-label">To Location</label>
+              <div className="form-group">
+                <label className="form-label">To Location</label>
                 <select value={form.to_location} onChange={setF('to_location')}>
                   <option value="">Select…</option>
                   {LOCATIONS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </div>
             )}
-            <div className="form-group"><label className="form-label">Airframe</label>
+            <div className="form-group">
+              <label className="form-label">Airframe</label>
               <select value={form.airframe} onChange={setF('airframe')}>
                 {AIRFRAMES.map(t => <option key={t}>{t}</option>)}
               </select>
             </div>
             {form.txn_type === 'Maintenance Use' && (<>
-              <div className="form-group"><label className="form-label">Maintenance Vendor</label>
+              <div className="form-group">
+                <label className="form-label">Maintenance Vendor</label>
                 <select value={form.maintenance_vendor} onChange={setF('maintenance_vendor')}>
                   {MAINTENANCE_VENDORS.map(v => <option key={v}>{v}</option>)}
                 </select>
               </div>
-              <div className="form-group"><label className="form-label">Work Order #</label><input value={form.work_order} onChange={setF('work_order')} /></div>
+              <div className="form-group">
+                <label className="form-label">Work Order #</label>
+                <input value={form.work_order} onChange={setF('work_order')} />
+              </div>
             </>)}
             <div className="form-group">
               <label className="form-label">Logged By</label>
               <div className="readonly-field">{profile ? `${profile.first_name} ${profile.last_name}` : '—'}</div>
             </div>
-            <div className="form-group"><label className="form-label">Notes</label><textarea value={form.notes} onChange={setF('notes')} rows={2} /></div>
+            <div className="form-group">
+              <label className="form-label">Notes</label>
+              <textarea value={form.notes} onChange={setF('notes')} rows={2} />
+            </div>
             <div className="form-actions">
               <button type="button" className="btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-              <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save Transaction'}</button>
+              <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Print date range modal */}
+      {showPrintModal && (
+        <Modal title="Print Transaction Log" onClose={() => setShowPrintModal(false)}>
+          <div className="form-grid">
+            <p style={{ fontSize: 13, color: '#64748B' }}>
+              Select a date range. The report will open in a new tab formatted for printing in landscape orientation.
+            </p>
+            <div className="form-grid-2">
+              <div className="form-group">
+                <label className="form-label">Start Date</label>
+                <input type="date" value={printStart} onChange={e => setPrintStart(e.target.value)} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">End Date</label>
+                <input type="date" value={printEnd} onChange={e => setPrintEnd(e.target.value)} />
+              </div>
+            </div>
+            <div className="form-actions">
+              <button className="btn-secondary" onClick={() => setShowPrintModal(false)}>Cancel</button>
+              <button className="btn-primary" onClick={handlePrint} disabled={printing}>
+                {printing ? 'Loading…' : '🖨️  Open Print Preview'}
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>
