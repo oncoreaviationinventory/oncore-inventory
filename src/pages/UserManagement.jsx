@@ -87,7 +87,10 @@ export default function UserManagement() {
                 {users.map(u => (
                   <tr key={u.id} style={{ opacity: u.disabled ? 0.55 : 1 }}>
                     <td>
-                      {u.first_name} {u.last_name}
+                      {(u.first_name || u.last_name)
+                        ? <>{u.first_name} {u.last_name}</>
+                        : <span style={{ color: '#94A3B8', fontStyle: 'italic' }}>No name on file</span>
+                      }
                       {u.id === myId && <span style={{ fontSize: 11, color: '#2E75B6', marginLeft: 6 }}>(you)</span>}
                     </td>
                     <td style={{ fontSize: 13, color: '#64748B' }}>{u.email || '—'}</td>
