@@ -4,7 +4,8 @@
 ---
 
 ## Version History
-- **v1.0** — June 2026 — Full build, deployed to Vercel. All features below are live.
+- **v1.0** — June 2026 — Full build, deployed to Vercel.
+- **v1.2** — September 2026 — Bug fixes (iOS print, iOS links, UNDEFINED profile), category filter, UOM field, cores full edit, reorder enhancements (PO status/snooze/lead time/owner), 4-tier role system, User Management page.
 
 ---
 
@@ -190,10 +191,23 @@ Write a new migration SQL file (e.g. `006_add_field.sql`), run it in Supabase SQ
 
 ---
 
-## v1.1 Ideas / Known Gaps (to discuss in next session)
-- [ ] Purchase order / reorder workflow
-- [ ] Email notifications for low stock
-- [ ] Role-based access (admin vs staff)
+## Role System (v1.2)
+Four roles enforced client-side via `useRole()` hook:
+| Role | Level | Key permissions |
+|---|---|---|
+| Viewer | 0 | Read-only; no edit, no check-out |
+| Inventory Operator | 1 | Add/edit inventory, log transactions |
+| Purchasing and Parts Manager | 2 | + cores, vendor stock, reorder management |
+| System Administrator | 3 | + User Management, backup/restore, settings |
+
+`useRole()` exposes: `role`, `isViewer`, `canEdit`, `canManageVendors`, `isAdmin`
+
+## v1.3 Ideas / Known Gaps
+- [ ] Discrepancy reporting (Viewer role)
+- [ ] Photo uploads on inventory items
+- [ ] Location Manager role with location scoping
 - [ ] Bulk import from CSV/Excel
+- [ ] Email notifications for low stock
 - [ ] Aircraft maintenance log integration
 - [ ] Mobile barcode scanning for Check Out
+- [ ] Separate inventory views by type (consumables / parts / owned)

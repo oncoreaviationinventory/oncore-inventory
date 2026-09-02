@@ -3,20 +3,20 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useProfile } from '../hooks/useProfile'
+import { useRole } from '../hooks/useRole'
 import { runBackup, pickAndRestore } from '../lib/backup'
 
 const TABS = [
-  { label: 'Dashboard', path: '/dashboard' },
-  { label: 'Master Inventory', path: '/inventory' },
-  { label: 'Parts Transaction Log', path: '/transactions' },
+  { label: 'Dashboard',               path: '/dashboard' },
+  { label: 'Master Inventory',        path: '/inventory' },
+  { label: 'Parts Transaction Log',   path: '/transactions' },
   { label: 'Cores – Rebuild & Overhaul', path: '/cores' },
-  { label: 'Reorder Alerts', path: '/reorder' },
-  { label: 'Vendor Stock Register', path: '/vendor' },
+  { label: 'Reorder Alerts',          path: '/reorder' },
+  { label: 'Vendor Stock Register',   path: '/vendor' },
 ]
 
 const HAZARD_BG = 'repeating-linear-gradient(-45deg, #FFD700 0px, #FFD700 9px, #111 9px, #111 18px)'
 
-// Jagged clip-path for the hazard widget
 const JAGGED_CLIP = `polygon(
   0% 12%, 2% 0%, 4% 12%, 6% 0%, 8% 12%, 10% 0%, 12% 12%, 14% 0%, 16% 12%, 18% 0%,
   20% 12%, 22% 0%, 24% 12%, 26% 0%, 28% 12%, 30% 0%, 32% 12%, 34% 0%, 36% 12%, 38% 0%,
@@ -30,24 +30,90 @@ const JAGGED_CLIP = `polygon(
   20% 88%, 18% 100%, 16% 88%, 14% 100%, 12% 88%, 10% 100%, 8% 88%, 6% 100%, 4% 88%, 2% 100%, 0% 88%
 )`
 
-function HazardWidget({ resources, onSelect }) {
+// External Resources widget — uses <a> links instead of <select> so iOS Safari
+// can navigate to URLs (onChange on <select> is not treated as a direct user gesture on iOS).
+function HazardWidget({ resources }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    function handler(e) {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  const sorted = [...resources].sort((a, b) => a.name.localeCompare(b.name))
+
   return (
-    <div style={{ background: HAZARD_BG, padding: '4px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', clipPath: JAGGED_CLIP }}>
-      <div style={{ background: '#1a1a1a', borderRadius: '3px', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: '#FFD700', whiteSpace: 'nowrap', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-          ⚡ External Resources
-        </span>
-        <select
-          onChange={onSelect}
-          value=""
-          style={{ height: 30, minWidth: 180, background: '#fff', border: 'none', borderRadius: 5, fontSize: 13, padding: '0 8px', cursor: 'pointer', color: resources.length ? '#1E293B' : '#94A3B8' }}
+    <div ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
+      <div style={{ background: HAZARD_BG, padding: '4px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', clipPath: JAGGED_CLIP }}>
+        <button
+          onClick={() => setOpen(v => !v)}
+          style={{ background: '#1a1a1a', borderRadius: '3px', padding: '4px 12px', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
         >
-          <option value="" disabled>Select a resource…</option>
-          {[...resources].sort((a, b) => a.name.localeCompare(b.name)).map(r => (
-            <option key={r.id} value={r.url}>{r.name}</option>
-          ))}
-        </select>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#FFD700', whiteSpace: 'nowrap', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+            ⚡ External Resources
+          </span>
+          <span style={{ color: '#FFD700', fontSize: 10 }}>{open ? '▲' : '▼'}</span>
+        </button>
       </div>
+      {open && (
+        <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, background: '#fff', borderRadius: 10, boxShadow: '0 4px 20px rgba(0,0,0,0.18)', minWidth: 220, zIndex: 400, padding: '6px 0', overflow: 'hidden' }}>
+          {sorted.length === 0 ? (
+            <div style={{ padding: '10px 16px', fontSize: 13, color: '#94A3B8' }}>No resources added yet.</div>
+          ) : sorted.map(r => (
+            <a
+              key={r.id}
+              href={r.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+              style={{ display: 'block', padding: '9px 16px', fontSize: 13, color: '#1E293B', textDecoration: 'none', borderBottom: '0.5px solid #F1F5F9' }}
+              onMouseEnter={e => e.currentTarget.style.background = '#F8FAFC'}
+              onMouseLeave={e => e.currentTarget.style.background = ''}
+            >
+              {r.name} <span style={{ color: '#94A3B8', fontSize: 11 }}>↗</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Mobile/tablet version of the external resources widget
+function MobileHazardWidget({ resources }) {
+  const [open, setOpen] = useState(false)
+  const sorted = [...resources].sort((a, b) => a.name.localeCompare(b.name))
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <button
+        onClick={() => setOpen(v => !v)}
+        style={{ height: 32, padding: '0 14px', background: '#FFD700', border: 'none', borderRadius: 5, fontSize: 13, fontWeight: 600, cursor: 'pointer', color: '#111' }}
+      >
+        ⚡ Resources {open ? '▲' : '▼'}
+      </button>
+      {open && (
+        <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, background: '#fff', borderRadius: 10, boxShadow: '0 4px 20px rgba(0,0,0,0.18)', minWidth: 220, zIndex: 400, padding: '6px 0', overflow: 'hidden' }}>
+          {sorted.length === 0 ? (
+            <div style={{ padding: '10px 16px', fontSize: 13, color: '#94A3B8' }}>No resources added yet.</div>
+          ) : sorted.map(r => (
+            <a
+              key={r.id}
+              href={r.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+              style={{ display: 'block', padding: '9px 16px', fontSize: 13, color: '#1E293B', textDecoration: 'none', borderBottom: '0.5px solid #F1F5F9' }}
+            >
+              {r.name} <span style={{ color: '#94A3B8', fontSize: 11 }}>↗</span>
+            </a>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -55,6 +121,7 @@ function HazardWidget({ resources, onSelect }) {
 export default function AppShell({ children }) {
   const { session, profile } = useAuth()
   const { fullName, initials } = useProfile()
+  const { isAdmin } = useRole()
   const navigate = useNavigate()
 
   const [menuOpen, setMenuOpen]   = useState(false)
@@ -136,22 +203,12 @@ export default function AppShell({ children }) {
     loadResources()
   }
 
-  function handleResourceSelect(e) {
-    const url = e.target.value
-    if (!url) return
-    e.target.value = ''
-    window.open(url, '_blank', 'noopener noreferrer')
-  }
-
   const tabStyle = (isActive) => ({
-    padding: '12px 14px',
-    fontSize: 13,
+    padding: '12px 14px', fontSize: 13,
     color: isActive ? '#1F3864' : '#64748B',
     borderBottom: isActive ? '2px solid #1F3864' : '2px solid transparent',
     fontWeight: isActive ? 500 : 400,
-    textDecoration: 'none',
-    whiteSpace: 'nowrap',
-    flexShrink: 0,
+    textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
   })
 
   return (
@@ -166,15 +223,12 @@ export default function AppShell({ children }) {
           <div className="topbar-brand-sub">Inventory Management</div>
         </div>
 
-        {/* Hazard widget — hidden on tablet/mobile via CSS, shown in bar below */}
         <div className="topbar-center ext-res-topbar">
-          <HazardWidget resources={resources} onSelect={handleResourceSelect} />
+          <HazardWidget resources={resources} />
         </div>
 
-        {/* Status message */}
         {statusMsg && (
-          <span style={{ fontSize: 12, color: statusMsg.startsWith('✓') ? '#86efac' : statusMsg.startsWith('✗') ? '#fca5a5' : 'rgba(255,255,255,0.7)', maxWidth: 260, flexShrink: 0, display: 'none' }}
-            className="topbar-status">
+          <span className="topbar-status" style={{ fontSize: 12, color: statusMsg.startsWith('✓') ? '#86efac' : statusMsg.startsWith('✗') ? '#fca5a5' : 'rgba(255,255,255,0.7)', maxWidth: 260, flexShrink: 0, display: 'none' }}>
             {statusMsg}
           </span>
         )}
@@ -188,9 +242,15 @@ export default function AppShell({ children }) {
             ⚙
           </button>
           {gearOpen && (
-            <div style={{ position: 'absolute', top: 46, right: 0, background: '#fff', borderRadius: 10, boxShadow: '0 4px 20px rgba(0,0,0,0.15)', minWidth: 190, zIndex: 300, padding: '6px 0' }}>
+            <div style={{ position: 'absolute', top: 46, right: 0, background: '#fff', borderRadius: 10, boxShadow: '0 4px 20px rgba(0,0,0,0.15)', minWidth: 200, zIndex: 300, padding: '6px 0' }}>
               <div style={{ padding: '6px 16px 4px', fontSize: 11, fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Settings</div>
               <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
+              {isAdmin && <>
+                <button onClick={() => { setGearOpen(false); navigate('/users') }} style={dropItem}>
+                  <span style={{ marginRight: 8 }}>👥</span>User Management
+                </button>
+                <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
+              </>}
               <button onClick={handleBackup} style={dropItem}><span style={{ marginRight: 8 }}>💾</span>Backup Data</button>
               <button onClick={handleRestore} style={dropItem}><span style={{ marginRight: 8 }}>📂</span>Restore Data</button>
               <div style={{ height: 1, background: '#E2E8F0', margin: '4px 0' }} />
@@ -220,21 +280,10 @@ export default function AppShell({ children }) {
       </header>
 
       {/* ── External Resources bar (tablet/mobile only, shown via CSS) ── */}
-      <div className="ext-res-bar" style={{ background: '#1a1a1a', borderBottom: '2px solid #FFD700' }}>
-        <span className="ext-res-bar-label">⚡ Resources</span>
-        <select
-          onChange={handleResourceSelect}
-          value=""
-          style={{ height: 32, flex: 1, maxWidth: 320, background: '#fff', border: 'none', borderRadius: 5, fontSize: 13, padding: '0 8px', cursor: 'pointer' }}
-        >
-          <option value="" disabled>Select a resource…</option>
-          {[...resources].sort((a, b) => a.name.localeCompare(b.name)).map(r => (
-            <option key={r.id} value={r.url}>{r.name}</option>
-          ))}
-        </select>
+      <div className="ext-res-bar" style={{ background: '#1a1a1a', borderBottom: '2px solid #FFD700', display: 'flex', alignItems: 'center', gap: 12, padding: '6px 16px' }}>
+        <MobileHazardWidget resources={resources} />
       </div>
 
-      {/* Status bar (mobile — shown below topbar) */}
       {statusMsg && (
         <div style={{ background: statusMsg.startsWith('✓') ? '#064E3B' : statusMsg.startsWith('✗') ? '#7F1D1D' : '#1F3864', padding: '8px 16px', fontSize: 12, color: '#fff' }}>
           {statusMsg}
@@ -250,7 +299,6 @@ export default function AppShell({ children }) {
         ))}
       </nav>
 
-      {/* ── Page content ── */}
       <main style={{ flex: 1 }}>{children}</main>
 
       {/* ══ External Resources Modal ══ */}
@@ -302,10 +350,7 @@ export default function AppShell({ children }) {
             </div>
             <div style={{ padding: '14px 24px', borderTop: '0.5px solid #E2E8F0', flexShrink: 0, display: 'flex', justifyContent: 'space-between' }}>
               {!addingRes
-                ? <button onClick={() => setAddingRes(true)}
-                    style={{ height: 34, padding: '0 16px', background: '#1F3864', color: '#fff', border: 'none', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>
-                    + Add Resource
-                  </button>
+                ? <button onClick={() => setAddingRes(true)} style={{ height: 34, padding: '0 16px', background: '#1F3864', color: '#fff', border: 'none', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>+ Add Resource</button>
                 : <div />
               }
               <button onClick={() => { setShowResModal(false); setAddingRes(false) }}
@@ -317,7 +362,7 @@ export default function AppShell({ children }) {
         </div>
       )}
 
-      {/* ══ Delete Confirmation ══ */}
+      {/* ══ Delete Resource Confirmation ══ */}
       {deleteTarget && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}>
           <div style={{ background: '#fff', borderRadius: 12, padding: 28, maxWidth: 360, width: '100%', textAlign: 'center' }}>
@@ -327,14 +372,8 @@ export default function AppShell({ children }) {
               Are you sure you want to delete <strong>"{deleteTarget.name}"</strong>?<br />This cannot be undone.
             </div>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-              <button onClick={() => setDeleteTarget(null)}
-                style={{ height: 38, padding: '0 20px', background: '#fff', border: '0.5px solid #CBD5E1', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>
-                No, Keep It
-              </button>
-              <button onClick={handleDeleteResource}
-                style={{ height: 38, padding: '0 20px', background: '#CC2222', color: '#fff', border: 'none', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>
-                Yes, Delete
-              </button>
+              <button onClick={() => setDeleteTarget(null)} style={{ height: 38, padding: '0 20px', background: '#fff', border: '0.5px solid #CBD5E1', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>No, Keep It</button>
+              <button onClick={handleDeleteResource} style={{ height: 38, padding: '0 20px', background: '#CC2222', color: '#fff', border: 'none', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>Yes, Delete</button>
             </div>
           </div>
         </div>

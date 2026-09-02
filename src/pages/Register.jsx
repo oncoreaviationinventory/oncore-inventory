@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 export default function Register() {
   const navigate = useNavigate()
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '', password: '', confirm: '' })
-  const [error, setError] = useState('')
+  const [error,   setError]   = useState('')
   const [loading, setLoading] = useState(false)
 
   function set(key) { return e => setForm(f => ({ ...f, [key]: e.target.value })) }
@@ -15,17 +15,36 @@ export default function Register() {
     setError('')
     if (form.password !== form.confirm) { setError('Passwords do not match.'); return }
     setLoading(true)
+
+    // Block re-registration if a disabled account exists with this email
+    const { data: existing } = await supabase
+      .from('profiles')
+      .select('disabled')
+      .eq('email', form.email.toLowerCase().trim())
+      .maybeSingle()
+
+    if (existing?.disabled) {
+      setLoading(false)
+      setError('An account with this email exists but has been disabled. Please contact your System Administrator.')
+      return
+    }
+
     const { data, error: signUpError } = await supabase.auth.signUp({ email: form.email, password: form.password })
     if (signUpError) { setLoading(false); setError(signUpError.message); return }
+
     const userId = data.user?.id
     if (userId) {
-      await supabase.from('profiles').insert({
-        id: userId,
-        first_name: form.firstName,
-        last_name: form.lastName,
-        phone: form.phone,
+      // Upsert so the auto-trigger's empty-string placeholder gets overwritten with real data
+      await supabase.from('profiles').upsert({
+        id:         userId,
+        first_name: form.firstName.trim(),
+        last_name:  form.lastName.trim(),
+        phone:      form.phone.trim() || null,
+        email:      form.email.toLowerCase().trim(),
+        role:       'Viewer',
       })
     }
+
     setLoading(false)
     navigate('/dashboard')
   }

@@ -2,7 +2,13 @@ import { useAuth } from '../context/AuthContext'
 
 export function useProfile() {
   const { profile } = useAuth()
-  const fullName = profile ? `${profile.first_name} ${profile.last_name}` : ''
-  const initials = profile ? `${profile.first_name[0]}${profile.last_name[0]}`.toUpperCase() : ''
+  const first = profile?.first_name || ''
+  const last  = profile?.last_name  || ''
+  const fullName = [first, last].filter(Boolean).join(' ')
+  const initials = first && last
+    ? `${first[0]}${last[0]}`.toUpperCase()
+    : (first || last)
+      ? (first || last)[0].toUpperCase()
+      : '?'
   return { profile, fullName, initials }
 }

@@ -2,33 +2,36 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { useRole } from '../hooks/useRole'
 import Modal from '../components/Modal'
 import Badge from '../components/Badge'
-import { CATEGORIES, LOCATIONS } from '../lib/constants'
+import { CATEGORIES, LOCATIONS, UOM_OPTIONS } from '../lib/constants'
 import { printPartTag } from '../lib/printTag'
 import InfoTip from '../components/InfoTip'
 
 const EMPTY = {
   part_number: '', part_name: '', category: '', location: 'KBUF',
   ownership: 'School-Owned', qty_on_hand: 0, reorder_level: 0,
-  reorder_qty: 0, unit_cost: 0, bin_shelf: '', supplier: '',
+  reorder_qty: 0, unit_cost: 0, uom: 'ea', bin_shelf: '', supplier: '',
   product_specs_url: '', notes: '',
 }
 
 export default function MasterInventory() {
-  const [rows, setRows] = useState([])
-  const [search, setSearch] = useState('')
-  const [locFilter, setLocFilter] = useState('')
-  const [ownFilter, setOwnFilter] = useState('')
-  const [showModal, setShowModal] = useState(false)
-  const [editing, setEditing] = useState(null)
-  const [form, setForm] = useState(EMPTY)
+  const [rows,        setRows]        = useState([])
+  const [search,      setSearch]      = useState('')
+  const [locFilter,   setLocFilter]   = useState('')
+  const [ownFilter,   setOwnFilter]   = useState('')
+  const [catFilter,   setCatFilter]   = useState('')
+  const [showModal,   setShowModal]   = useState(false)
+  const [editing,     setEditing]     = useState(null)
+  const [form,        setForm]        = useState(EMPTY)
   const [originalRow, setOriginalRow] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState('')
+  const [saving,      setSaving]      = useState(false)
+  const [saveError,   setSaveError]   = useState('')
   const { session, profile } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const { canEdit } = useRole()
+  const navigate  = useNavigate()
+  const location  = useLocation()
 
   useEffect(() => {
     const params = new URLSearchParams(location.search)
@@ -46,140 +49,110 @@ export default function MasterInventory() {
   const filtered = rows.filter(r => {
     const q = search.toLowerCase()
     const matchSearch = !q || r.part_number.toLowerCase().includes(q) || r.part_name.toLowerCase().includes(q)
-    const matchLoc = !locFilter || r.location === locFilter
-    const matchOwn = !ownFilter || r.ownership === ownFilter
-    return matchSearch && matchLoc && matchOwn
+    const matchLoc  = !locFilter || r.location  === locFilter
+    const matchOwn  = !ownFilter || r.ownership === ownFilter
+    const matchCat  = !catFilter || r.category  === catFilter
+    return matchSearch && matchLoc && matchOwn && matchCat
   })
 
-  // Human-readable field labels for the diff
   const FIELD_LABELS = {
     part_number: 'Part #', part_name: 'Description', category: 'Category',
     location: 'Location', ownership: 'Ownership', qty_on_hand: 'Qty on Hand',
     reorder_level: 'Reorder Level', reorder_qty: 'Reorder Qty',
-    unit_cost: 'Unit Cost', bin_shelf: 'Bin/Shelf', supplier: 'Supplier',
-    product_specs_url: 'Specs URL', notes: 'Notes',
+    unit_cost: 'Unit Cost', uom: 'UOM', bin_shelf: 'Bin/Shelf',
+    supplier: 'Supplier', product_specs_url: 'Specs URL', notes: 'Notes',
   }
 
   function buildDiff(original, updated) {
     const changes = []
     for (const key of Object.keys(FIELD_LABELS)) {
-      const oldVal = original[key] ?? ''
-      const newVal = updated[key] ?? ''
-      const oldStr = String(oldVal).trim()
-      const newStr = String(newVal).trim()
-      if (oldStr !== newStr) {
-        changes.push(`${FIELD_LABELS[key]}: "${oldStr}" → "${newStr}"`)
-      }
+      const oldStr = String(original[key] ?? '').trim()
+      const newStr = String(updated[key]  ?? '').trim()
+      if (oldStr !== newStr) changes.push(`${FIELD_LABELS[key]}: "${oldStr}" → "${newStr}"`)
     }
     return changes.join(' | ')
   }
 
   function openAdd() {
-    setEditing(null)
-    setOriginalRow(null)
-    setForm(EMPTY)
-    setSaveError('')
-    setShowModal(true)
+    setEditing(null); setOriginalRow(null); setForm(EMPTY); setSaveError(''); setShowModal(true)
   }
 
   function openEdit(row) {
     setEditing(row.id)
     setOriginalRow(row)
     setForm({
-      part_number: row.part_number || '',
-      part_name: row.part_name || '',
-      category: row.category || '',
-      location: row.location || 'KBUF',
-      ownership: row.ownership || 'School-Owned',
-      qty_on_hand: row.qty_on_hand ?? 0,
-      reorder_level: row.reorder_level ?? 0,
-      reorder_qty: row.reorder_qty ?? 0,
-      unit_cost: row.unit_cost ?? 0,
-      bin_shelf: row.bin_shelf || '',
-      supplier: row.supplier || '',
+      part_number:      row.part_number      || '',
+      part_name:        row.part_name        || '',
+      category:         row.category         || '',
+      location:         row.location         || 'KBUF',
+      ownership:        row.ownership        || 'School-Owned',
+      qty_on_hand:      row.qty_on_hand      ?? 0,
+      reorder_level:    row.reorder_level    ?? 0,
+      reorder_qty:      row.reorder_qty      ?? 0,
+      unit_cost:        row.unit_cost        ?? 0,
+      uom:              row.uom              || 'ea',
+      bin_shelf:        row.bin_shelf        || '',
+      supplier:         row.supplier         || '',
       product_specs_url: row.product_specs_url || '',
-      notes: row.notes || '',
+      notes:            row.notes            || '',
     })
-    setSaveError('')
-    setShowModal(true)
+    setSaveError(''); setShowModal(true)
   }
 
   function setF(k) { return e => setForm(f => ({ ...f, [k]: e.target.value })) }
 
   async function handleSave(e) {
     e.preventDefault()
-    setSaving(true)
-    setSaveError('')
+    setSaving(true); setSaveError('')
 
     const payload = {
-      part_number: form.part_number,
-      part_name: form.part_name,
-      category: form.category,
-      location: form.location,
-      ownership: form.ownership,
-      qty_on_hand: Number(form.qty_on_hand),
-      reorder_level: Number(form.reorder_level),
-      reorder_qty: Number(form.reorder_qty),
-      unit_cost: Number(form.unit_cost),
-      bin_shelf: form.bin_shelf || null,
-      supplier: form.supplier || null,
+      part_number:      form.part_number,
+      part_name:        form.part_name,
+      category:         form.category,
+      location:         form.location,
+      ownership:        form.ownership,
+      qty_on_hand:      Number(form.qty_on_hand),
+      reorder_level:    Number(form.reorder_level),
+      reorder_qty:      Number(form.reorder_qty),
+      unit_cost:        Number(form.unit_cost),
+      uom:              form.uom || 'ea',
+      bin_shelf:        form.bin_shelf        || null,
+      supplier:         form.supplier         || null,
       product_specs_url: form.product_specs_url || null,
-      notes: form.notes || null,
-      updated_at: new Date().toISOString(),
+      notes:            form.notes            || null,
+      updated_at:       new Date().toISOString(),
     }
+
+    const fullName = profile ? `${profile.first_name} ${profile.last_name}`.trim() : ''
 
     if (editing) {
       const { error } = await supabase.from('inventory').update(payload).eq('id', editing)
-      if (error) {
-        setSaveError(error.message)
-        setSaving(false)
-        return
-      }
-      // Build diff and log the edit
-      const fullName = profile ? `${profile.first_name} ${profile.last_name}` : ''
+      if (error) { setSaveError(error.message); setSaving(false); return }
       const diffNote = buildDiff(originalRow, payload)
       await supabase.from('transactions').insert({
-        txn_id: `EDT-${Date.now()}`,
-        txn_date: new Date().toISOString().slice(0, 10),
-        txn_type: 'Inventory Edit',
-        part_number: form.part_number,
-        part_name: form.part_name,
-        qty: Number(form.qty_on_hand),
-        from_location: form.location,
-        logged_by_id: session?.user?.id,
-        logged_by_name: fullName,
+        txn_id: `EDT-${Date.now()}`, txn_date: new Date().toISOString().slice(0, 10),
+        txn_type: 'Inventory Edit', part_number: form.part_number, part_name: form.part_name,
+        qty: Number(form.qty_on_hand), from_location: form.location,
+        logged_by_id: session?.user?.id, logged_by_name: fullName,
         notes: diffNote || 'No fields changed',
       })
     } else {
       const { error } = await supabase.from('inventory').insert(payload)
-      if (error) {
-        setSaveError(error.message)
-        setSaving(false)
-        return
-      }
-      // Log new inventory transaction
-      const fullName = profile ? `${profile.first_name} ${profile.last_name}` : ''
+      if (error) { setSaveError(error.message); setSaving(false); return }
       await supabase.from('transactions').insert({
-        txn_id: `TXN-${Date.now()}`,
-        txn_date: new Date().toISOString().slice(0, 10),
-        txn_type: 'New Inventory',
-        part_number: form.part_number,
-        part_name: form.part_name,
-        qty: Number(form.qty_on_hand),
-        from_location: form.location,
-        logged_by_id: session?.user?.id,
-        logged_by_name: fullName,
+        txn_id: `TXN-${Date.now()}`, txn_date: new Date().toISOString().slice(0, 10),
+        txn_type: 'New Inventory', part_number: form.part_number, part_name: form.part_name,
+        qty: Number(form.qty_on_hand), from_location: form.location,
+        logged_by_id: session?.user?.id, logged_by_name: fullName,
         notes: form.notes || null,
       })
     }
 
-    setSaving(false)
-    setShowModal(false)
-    load()
+    setSaving(false); setShowModal(false); load()
   }
 
-  const fmt = (n) => `$${Number(n || 0).toFixed(2)}`
-  const isLow = (r) => r.ownership === 'School-Owned' && r.qty_on_hand <= r.reorder_level
+  const fmt    = (n) => `$${Number(n || 0).toFixed(2)}`
+  const isLow  = (r) => r.ownership === 'School-Owned' && r.qty_on_hand <= r.reorder_level
 
   return (
     <div className="page">
@@ -203,37 +176,30 @@ export default function MasterInventory() {
           <option value="School-Owned">School-Owned</option>
           <option value="Vendor-Stocked">Vendor-Stocked</option>
         </select>
+        <select value={catFilter} onChange={e => setCatFilter(e.target.value)}>
+          <option value="">All Categories</option>
+          {CATEGORIES.map(c => <option key={c}>{c}</option>)}
+        </select>
         <div style={{ flex: 1 }} />
-        <button className="btn-primary" onClick={openAdd}>Add Inventory</button>
+        {canEdit && <button className="btn-primary" onClick={openAdd}>Add Inventory</button>}
       </div>
 
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Part #</th>
-              <th>Description</th>
-              <th>Category</th>
-              <th>Location</th>
-              <th>Ownership</th>
-              <th>Qty</th>
-              <th>Reorder</th>
-              <th>Unit $</th>
-              <th>Total $</th>
-              <th>Bin</th>
+              <th>Part #</th><th>Description</th><th>Category</th><th>Location</th>
+              <th>Ownership</th><th>Qty</th><th>UOM</th><th>Reorder</th>
+              <th>Unit $</th><th>Total $</th><th>Bin</th>
               <th style={{ textAlign: 'center' }}>Specs</th>
-              <th style={{ textAlign: 'center' }}>Print Tag</th>
-              <th style={{ textAlign: 'center' }}>Check Out</th>
-              <th></th>
+              <th style={{ textAlign: 'center' }}>Print</th>
+              {canEdit && <th style={{ textAlign: 'center' }}>Check Out</th>}
+              {canEdit && <th></th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 && (
-              <tr>
-                <td colSpan={14} style={{ textAlign: 'center', padding: 24, color: '#64748B' }}>
-                  No parts found.
-                </td>
-              </tr>
+              <tr><td colSpan={canEdit ? 15 : 13} style={{ textAlign: 'center', padding: 24, color: '#64748B' }}>No parts found.</td></tr>
             )}
             {filtered.map(r => (
               <tr key={r.id} className={isLow(r) ? 'low-stock' : ''}>
@@ -243,46 +209,37 @@ export default function MasterInventory() {
                 <td>{r.location}</td>
                 <td><Badge value={r.ownership} /></td>
                 <td className={isLow(r) ? 'qty-low' : ''}>{r.qty_on_hand}</td>
+                <td style={{ fontSize: 12, color: '#64748B' }}>{r.uom || 'ea'}</td>
                 <td>{r.reorder_level}</td>
                 <td>{fmt(r.unit_cost)}</td>
                 <td>{fmt(r.qty_on_hand * r.unit_cost)}</td>
                 <td>{r.bin_shelf || '—'}</td>
-                {/* Specs link */}
                 <td style={{ textAlign: 'center' }}>
                   {r.product_specs_url
                     ? <a href={r.product_specs_url} target="_blank" rel="noopener noreferrer" title="View product specs" style={{ fontSize: 16, textDecoration: 'none', color: '#2E75B6' }}>🔗</a>
                     : <span style={{ color: '#CBD5E1' }}>—</span>
                   }
                 </td>
-                {/* Print Tag */}
                 <td style={{ textAlign: 'center' }}>
-                  <button
-                    onClick={() => printPartTag(r, window.location.origin + '/logo.png')}
-                    title="Print part tag"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#64748B', padding: 2 }}
-                  >
+                  <button onClick={() => printPartTag(r, window.location.origin + '/logo.png')} title="Print part tag"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#64748B', padding: 2 }}>
                     🖨️
                   </button>
                 </td>
-                {/* Check Out */}
-                <td style={{ textAlign: 'center' }}>
-                  <button
-                    onClick={() => navigate(`/transactions?open=true&part_number=${encodeURIComponent(r.part_number)}&part_name=${encodeURIComponent(r.part_name)}`)}
-                    title="Check out this part"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#1F3864', padding: 2 }}
-                  >
-                    🛒
-                  </button>
-                </td>
-                <td>
-                  <button
-                    className="btn-secondary"
-                    style={{ height: 28, padding: '0 10px', fontSize: 12 }}
-                    onClick={() => openEdit(r)}
-                  >
-                    Edit
-                  </button>
-                </td>
+                {canEdit && (
+                  <td style={{ textAlign: 'center' }}>
+                    <button onClick={() => navigate(`/transactions?open=true&part_number=${encodeURIComponent(r.part_number)}&part_name=${encodeURIComponent(r.part_name)}`)}
+                      title="Check out this part"
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#1F3864', padding: 2 }}>
+                      🛒
+                    </button>
+                  </td>
+                )}
+                {canEdit && (
+                  <td>
+                    <button className="btn-secondary" style={{ height: 28, padding: '0 10px', fontSize: 12 }} onClick={() => openEdit(r)}>Edit</button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -294,16 +251,14 @@ export default function MasterInventory() {
           <form onSubmit={handleSave} className="form-grid">
             <div className="form-grid-2">
               <div className="form-group">
-                <label className="form-label">
-                  Part Number *
-                  <InfoTip text="Use the manufacturer's part number first (e.g. Lycoming, Continental, Cessna). If unavailable, use the retailer or supplier part number. A consistent part number makes cross-referencing and searching much easier." />
+                <label className="form-label">Part Number *
+                  <InfoTip text="Use the manufacturer's part number first. A consistent part number makes cross-referencing and searching much easier." />
                 </label>
                 <input value={form.part_number} onChange={setF('part_number')} required />
               </div>
               <div className="form-group">
-                <label className="form-label">
-                  Category *
-                  <InfoTip text="The type or system this part belongs to (e.g. Filters, Ignition, Brakes). Used for filtering and grouping parts in reports." />
+                <label className="form-label">Category *
+                  <InfoTip text="The type or system this part belongs to. Used for filtering and grouping." />
                 </label>
                 <select value={form.category} onChange={setF('category')} required>
                   <option value="">Select…</option>
@@ -313,27 +268,24 @@ export default function MasterInventory() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">
-                Part Name / Description *
-                <InfoTip text="A clear, human-readable name for the part. Be consistent with naming conventions so searching is reliable (e.g. 'Oil Filter' not 'filter for oil')." />
+              <label className="form-label">Part Name / Description *
+                <InfoTip text="A clear, human-readable name. Be consistent so searching is reliable." />
               </label>
               <input value={form.part_name} onChange={setF('part_name')} required />
             </div>
 
             <div className="form-grid-2">
               <div className="form-group">
-                <label className="form-label">
-                  Location
-                  <InfoTip text="Which OnCore facility physically holds this part — KBUF (Buffalo), KGVQ (Batavia), or KROC (Rochester). Dashboard counts are grouped by location." />
+                <label className="form-label">Location
+                  <InfoTip text="Which OnCore facility physically holds this part." />
                 </label>
                 <select value={form.location} onChange={setF('location')}>
                   {LOCATIONS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">
-                  Ownership
-                  <InfoTip text="School-Owned: purchased by OnCore, counts toward inventory value and triggers reorder alerts. Vendor-Stocked: held by a vendor, tracked for reference only — excluded from value totals and reorder alerts." />
+                <label className="form-label">Ownership
+                  <InfoTip text="School-Owned counts toward inventory value and triggers reorder alerts. Vendor-Stocked is tracked for reference only." />
                 </label>
                 <select value={form.ownership} onChange={setF('ownership')}>
                   <option>School-Owned</option>
@@ -344,81 +296,73 @@ export default function MasterInventory() {
 
             <div className="form-grid-2">
               <div className="form-group">
-                <label className="form-label">
-                  Qty on Hand
-                  <InfoTip text="The current physical count of this part in stock. Update this when parts are received or used. The Check Out function on this page logs usage and can be used to track changes over time." />
+                <label className="form-label">Qty on Hand
+                  <InfoTip text="Current physical count. Update when parts are received or used." />
                 </label>
                 <input type="number" value={form.qty_on_hand} onChange={setF('qty_on_hand')} />
               </div>
               <div className="form-group">
-                <label className="form-label">
-                  Reorder Level
-                  <InfoTip text="When Qty on Hand drops to or below this number, the part appears on the Reorder Alerts tab highlighted in red. Set this based on how long it takes to receive the part and how often it's used — don't set it so low that you'll run out before a reorder arrives." />
+                <label className="form-label">Unit of Measure
+                  <InfoTip text="How this part is counted — ea (each), gal, pkg, case, etc." />
+                </label>
+                <select value={form.uom} onChange={setF('uom')}>
+                  {UOM_OPTIONS.map(u => <option key={u}>{u}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="form-grid-2">
+              <div className="form-group">
+                <label className="form-label">Reorder Level
+                  <InfoTip text="When Qty on Hand drops to or below this, the part appears on the Reorder Alerts tab." />
                 </label>
                 <input type="number" value={form.reorder_level} onChange={setF('reorder_level')} />
               </div>
-            </div>
-
-            <div className="form-grid-2">
               <div className="form-group">
-                <label className="form-label">
-                  Reorder Qty
-                  <InfoTip text="How many units to order when this part needs restocking. This number is shown on the Reorder Alerts tab to guide purchasing. Consider quantity discounts and storage space when setting this." />
+                <label className="form-label">Reorder Qty
+                  <InfoTip text="How many units to order when restocking. Shown on Reorder Alerts." />
                 </label>
                 <input type="number" value={form.reorder_qty} onChange={setF('reorder_qty')} />
               </div>
-              <div className="form-group">
-                <label className="form-label">
-                  Unit Cost $
-                  <InfoTip text="The cost per unit paid by OnCore. Used to calculate total inventory value shown on the Dashboard. Update this if the price changes from your supplier." />
-                </label>
-                <input type="number" step="0.01" value={form.unit_cost} onChange={setF('unit_cost')} />
-              </div>
             </div>
 
             <div className="form-grid-2">
               <div className="form-group">
-                <label className="form-label">
-                  Bin / Shelf
-                  <InfoTip text="The physical storage location within the facility — e.g. 'Bin B3', 'Shelf 2A', 'Cabinet 4'. This prints on the part tag to help staff find the part quickly." />
+                <label className="form-label">Unit Cost $
+                  <InfoTip text="Cost per unit. Used to calculate total inventory value on the Dashboard." />
                 </label>
-                <input value={form.bin_shelf} onChange={setF('bin_shelf')} />
+                <input type="number" step="0.01" value={form.unit_cost} onChange={setF('unit_cost')} />
               </div>
               <div className="form-group">
-                <label className="form-label">
-                  Supplier
-                  <InfoTip text="The vendor or distributor where this part is typically purchased (e.g. Aircraft Spruce, Spruce & Specialty, Univair). Shown on the Reorder Alerts tab so whoever is ordering knows where to go." />
+                <label className="form-label">Bin / Shelf
+                  <InfoTip text="Physical storage location within the facility — e.g. 'Bin B3'. Prints on the part tag." />
                 </label>
-                <input value={form.supplier} onChange={setF('supplier')} />
+                <input value={form.bin_shelf} onChange={setF('bin_shelf')} />
               </div>
             </div>
 
             <div className="form-group">
-              <label className="form-label">
-                Product Specs URL
-                <InfoTip text="A link to the manufacturer's product page, datasheet, or spec sheet. Once saved, a 🔗 icon appears in the inventory table — clicking it opens the page in a new tab. Also generates a QR code on the printed part tag." />
+              <label className="form-label">Supplier
+                <InfoTip text="Vendor where this part is typically purchased. Shown on Reorder Alerts." />
+              </label>
+              <input value={form.supplier} onChange={setF('supplier')} />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Product Specs URL
+                <InfoTip text="Link to manufacturer's product page or datasheet. Generates a QR code on the printed part tag." />
               </label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input
-                  type="url"
-                  value={form.product_specs_url}
-                  onChange={setF('product_specs_url')}
-                  placeholder="https://…"
-                  style={{ flex: 1 }}
-                />
+                <input type="url" value={form.product_specs_url} onChange={setF('product_specs_url')} placeholder="https://…" style={{ flex: 1 }} />
                 {form.product_specs_url && (
-                  <a href={form.product_specs_url} target="_blank" rel="noopener noreferrer"
-                    title="Test link" style={{ fontSize: 18, textDecoration: 'none', flexShrink: 0 }}>
-                    🔗
-                  </a>
+                  <a href={form.product_specs_url} target="_blank" rel="noopener noreferrer" title="Test link" style={{ fontSize: 18, textDecoration: 'none', flexShrink: 0 }}>🔗</a>
                 )}
               </div>
             </div>
 
             <div className="form-group">
-              <label className="form-label">
-                Notes
-                <InfoTip text="Any additional information about this part — special handling instructions, known substitutes, warranty details, inspection intervals, or anything else staff should know." />
+              <label className="form-label">Notes
+                <InfoTip text="Special handling instructions, known substitutes, warranty details, or anything else staff should know." />
               </label>
               <textarea value={form.notes} onChange={setF('notes')} rows={2} />
             </div>
@@ -426,19 +370,12 @@ export default function MasterInventory() {
             {saveError && (
               <div style={{ background: '#FEE2E2', border: '1px solid #FECACA', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#991B1B' }}>
                 <strong>Save failed:</strong> {saveError}
-                {saveError.includes('product_specs_url') && (
-                  <div style={{ marginTop: 6 }}>
-                    Run migration <code>002_add_product_specs_and_system_txn_types.sql</code> in the Supabase SQL Editor first.
-                  </div>
-                )}
               </div>
             )}
 
             <div className="form-actions">
               <button type="button" className="btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-              <button type="submit" className="btn-primary" disabled={saving}>
-                {saving ? 'Saving…' : 'Save Part'}
-              </button>
+              <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save Part'}</button>
             </div>
           </form>
         </Modal>

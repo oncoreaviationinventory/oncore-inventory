@@ -22,3 +22,20 @@ export const MAINTENANCE_VENDORS = [
 export const TXN_TYPES = ['New Inventory','Inventory Transfer','Maintenance Use']
 
 export const CORE_STATUSES = ['Out','Overdue','Returned','Pending Credit']
+
+export const UOM_OPTIONS = [
+  'ea','pkg','case','box','pair',
+  'gal','qt','L',
+  'ft','in',
+  'lb','oz',
+  'roll','set',
+]
+
+export const PO_STATUSES = ['None','Requested','Ordered','Received']
+
+export const ROLES = [
+  'Viewer',
+  'Inventory Operator',
+  'Purchasing and Parts Manager',
+  'System Administrator',
+]
